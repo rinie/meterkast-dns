@@ -17,8 +17,11 @@ import {
   handleDiscover,
   handleDnsDefaultCidr,
   handleAddToPlaylist,
+  handleListSerialPorts,
+  handleSerialPortIgnoreAction,
 } from "../src/core/server.js";
 import { readPlaylist, writePlaylist } from "../src/core/playlist.js";
+import { readSerialIgnore, addSerialIgnoreEntry } from "../src/core/serial-ignore.js";
 import { log } from "../src/core/log.js";
 
 function fakeRequestWithBody(bodyString) {
@@ -476,6 +479,76 @@ test("handleAddToPlaylist responds 409 with a suggestedName on a real collision,
 
     const onDisk = await readPlaylist(playlistPath);
     assert.deepEqual(onDisk["shed-sensor"], { transport: "dirigera", address: "dev-1" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("handleListSerialPorts responds 502 on a non-Windows platform with a clear message", async () => {
+  const originalPlatform = process.platform;
+  Object.defineProperty(process, "platform", { value: "linux" });
+  try {
+    const res = fakeResponse();
+    await handleListSerialPorts("/unused", {}, res);
+    assert.equal(res.statusCode, 502);
+    assert.match(JSON.parse(res.body).error, /Windows-only/);
+  } finally {
+    Object.defineProperty(process, "platform", { value: originalPlatform });
+  }
+});
+
+// Real shell-outs against this machine's own reg.exe/wmic, same "real
+// local infrastructure over mocks" standard as usb-windows-adapter.test.js
+// -- proves the whole GET /serial-ports wire-up (adapter calls + merge +
+// annotate + JSON response), not just each piece in isolation. Skipped
+// outright on non-Windows, which is what this feature was never meant to
+// support.
+test(
+  "handleListSerialPorts shells out for real on Windows and returns a real, annotated port list",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "meterkast-"));
+    const serialIgnorePath = join(dir, "serial-ignore.toml");
+    try {
+      const res = fakeResponse();
+      await handleListSerialPorts(serialIgnorePath, {}, res);
+      assert.equal(res.statusCode, 200);
+      const ports = JSON.parse(res.body);
+      assert.ok(Array.isArray(ports));
+      for (const port of ports) {
+        assert.ok(/^COM\d+$/.test(port.comPort));
+        assert.equal(typeof port.ignored, "boolean");
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test("handleSerialPortIgnoreAction ignore writes a real entry to disk and reports the updated list", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "meterkast-"));
+  const serialIgnorePath = join(dir, "serial-ignore.toml");
+  try {
+    const res = fakeResponse();
+    await handleSerialPortIgnoreAction(serialIgnorePath, "COM3", "ignore", {}, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body), { ok: true, serialIgnore: ["COM3"] });
+    assert.deepEqual(await readSerialIgnore(serialIgnorePath), ["COM3"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("handleSerialPortIgnoreAction unignore removes a real entry from disk and reports the updated list", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "meterkast-"));
+  const serialIgnorePath = join(dir, "serial-ignore.toml");
+  try {
+    await addSerialIgnoreEntry(serialIgnorePath, "COM3");
+    const res = fakeResponse();
+    await handleSerialPortIgnoreAction(serialIgnorePath, "COM3", "unignore", {}, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body), { ok: true, serialIgnore: [] });
+    assert.deepEqual(await readSerialIgnore(serialIgnorePath), []);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
