@@ -1359,6 +1359,81 @@ before shipping. Can be added the same way once warranted (or once
 verified from a different host), without changing anything documented
 here.
 
+### Serial Ports — local dev-tooling visibility, not device discovery
+
+A genuinely separate concern from everything above, deliberately kept
+that way: `/screens/serial-ports` lists this Windows machine's own local
+COM ports — born from a real, concrete annoyance flashing one of several
+physical `meterkast-proxy` ESP32 boards, where the actual problem is
+figuring out which COM port Windows just assigned it, made worse by a
+real, noisy virtual port (`Intel(R) Active Management Technology - SOL`,
+present on many corporate laptops) cluttering any picker with something
+that will never be a real board. No PowerShell (a real, stated
+preference) and no native Node addon (the `serialport` npm package's own
+`node-gyp` risk, the same category already avoided for `noble`/BLE) —
+two plain executables instead, both confirmed for real on this machine
+before either was chosen: `reg query
+"HKLM\HARDWARE\DEVICEMAP\SERIALCOMM"` (~50ms, always available — a pure
+registry read, nothing to deprecate — the authoritative list of
+currently-active COM ports, no friendly name) and `wmic path
+Win32_PnPEntity where "Caption like '%(COM%'" get Caption,DeviceID
+/format:csv` (~1s, real friendly names like `Intel(R) Active Management
+Technology - SOL (COM3)`). `/format:csv` specifically: the default table
+format and `/format:list` both emit UTF-16LE, confirmed via a raw byte
+dump to be the actual cause of what looks like garbled "spaced out" text
+in a UTF-8 terminal; `/format:csv` emits clean single-byte ASCII/UTF-8.
+`wmic` itself is Microsoft-deprecated and may not exist on a future
+Windows — `listWindowsSerialFriendlyNames` (`serial-windows-adapter.js`)
+treats it as best-effort enrichment only: any failure at all is logged
+and degrades to an empty result, never breaking the rest of the feature,
+so a port without a friendly name still shows up, just with that column
+blank. `reg query` failing because the registry key genuinely doesn't
+exist (a real, confirmed shape: exit code 1, `"ERROR: The system was
+unable to find the specified registry key or value."`) is treated as "no
+ports," not an error; any other failure still surfaces as a real one.
+
+Explicitly isolated from the device-playlist/registry model everywhere
+else in this document — a COM port is never a smart-home device this
+daemon polls, so this doesn't reuse `/discover/:transport` →
+`POST /playlist/devices` at all. The one piece of state it needs to
+persist (which ports to hide, e.g. the SOL one) deliberately does **not**
+live in `device-playlist.toml`: `addPlaylistEntry`'s own write
+(mentioned above and in "Honest limits" below) strips every comment and
+reformats the whole file on write, a real, accepted cost for the rare
+"Add to playlist" click but not for an Ignore/Unignore toggle a user
+might click several times in a row while sorting out which port is which
+board. So the blacklist gets its own small, disposable, gitignored
+`serial-ignore.toml` instead (`src/core/serial-ignore.js`) — no
+per-entry human commentary to lose, so blast-rewriting it on every click
+costs nothing; an internal write-queue still serializes concurrent
+add/remove calls so two rapid clicks on two different ports can't
+silently lose one of them, a real risk a toggle UI has that a
+type-a-name-then-Save-once flow doesn't.
+
+`GET /serial-ports` reads `serial-ignore.toml` fresh on every request
+(not a startup snapshot the way `bleIgnore` is, see "BLE discovery
+blacklist" above) so a click takes effect immediately, no daemon
+restart. It annotates every port with `ignored: boolean` rather than
+filtering ignored ones out entirely — an ignored port still needs to be
+reachable so its own Unignore action works, the same
+`display`/`displayHidden` split this project's own device screens
+already use for a filtered-out-but-still-real field, applied here to a
+filtered-out-but-still-real port instead: the primary grid shows active
+ports with an "Ignore" button, a collapsed "Ignored ports" section holds
+the rest with an "Unignore" button. `POST /serial-ports/:comPort/ignore`
+and `.../unignore` put the port in the URL path rather than a request
+body on purpose, leaving room for a genuinely wanted future extension —
+opening a port for real (reading a connected board's own sketch/firmware
+info, eventually launching an external flash script) as
+`/serial-ports/:comPort/info`/`/flash` under the same route shape, with
+no collision against a flat `/serial-ports/ignore`. Not built in this
+phase; when it is, the same non-`node-gyp` discipline applies — shell out
+to `esptool.py`/PlatformIO's own CLI (already proven to use `ctypes`
+against the real Win32 device APIs directly, the same mechanism VS
+Code's own PlatformIO extension already relies on, confirmed by reading
+how it actually enumerates ports) rather than the `serialport` npm
+package.
+
 ### Honest limits
 
 - This does not remove the first-contact ceremony — it relocates it to a

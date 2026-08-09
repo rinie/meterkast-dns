@@ -6,6 +6,11 @@ device-playlist.toml
 backups/
 .env
 
+# Real, per-machine local state (which COM ports you've blacklisted on
+# this Windows box) -- see src/core/serial-ignore.js. Meaningless on any
+# other machine, so never shared/committed.
+serial-ignore.toml
+
 # matter.js's own fabric/session/crypto storage -- real credential-grade
 # state, not just config, unlike everything else above. Defaults to
 # %APPDATA%/.matter (or ~/.matter) outside the repo entirely; this

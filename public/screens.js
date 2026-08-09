@@ -17,6 +17,7 @@ const PAGES = [
   { slug: "resolved", title: "Resolved Names" },
   { slug: "devices", title: "All Devices" },
   { slug: "discover", title: "Discover Devices" },
+  { slug: "serial-ports", title: "Serial Ports" },
   { slug: "logs", title: "Log" },
 ];
 
@@ -352,6 +353,100 @@ function mountDiscoverGrid(el, config) {
   });
 }
 
+// A `{"serialPorts": true}` datatable block (public/pages/serial-ports.md)
+// -- unlike mountDiscoverGrid, this auto-fetches on mount (GET, no
+// Scan-button gate): COM port enumeration is cheap (~1s worst case), no
+// reason to require a manual click the way a real hub/cloud API call
+// does. Unlike the plain auto-load path in mountDataTables below, this
+// needs a per-row action button (Ignore/Unignore), which a markdown
+// fence's JSON config can't carry -- the same reason mountDiscoverGrid
+// builds its own action column in JS instead of expecting one from
+// config.
+//
+// GET /serial-ports annotates every port with `ignored` rather than
+// filtering ignored ones out (see serial-windows-adapter.js's
+// markSerialPortIgnoreStatus) -- split here client-side into the primary
+// grid (active ports, "Ignore" button) and a collapsed "Ignored ports"
+// <details> (an "Unignore" button), the same display/displayHidden split
+// this same page already uses elsewhere (populateDisplayFields above): a
+// blacklisted port stays reachable to undo without cluttering the list
+// you're actually hunting a real board's COM number through.
+//
+// Each click disables its own button during the request (matching
+// startAddToPlaylist's own input.disabled = true), then refetches and
+// re-renders the whole grid on success rather than hand-toggling local
+// state -- guarantees the UI always reflects exactly what the fresh
+// server read says (handleListSerialPorts reads serial-ignore.toml fresh
+// on every request too, never a startup snapshot).
+async function mountSerialPortsGrid(el, config) {
+  const statusEl = document.createElement("div");
+  statusEl.className = "scan-status";
+  const activeEl = document.createElement("div");
+  const ignoredDetails = document.createElement("details");
+  const ignoredSummary = document.createElement("summary");
+  ignoredSummary.textContent = "Ignored ports";
+  const ignoredEl = document.createElement("div");
+  ignoredDetails.append(ignoredSummary, ignoredEl);
+  el.append(statusEl, activeEl, ignoredDetails);
+
+  const columns = config.columns?.map((key) => ({ key, label: config.header?.[key] ?? key }));
+
+  function actionColumn(action, label) {
+    return {
+      key: null,
+      label: "",
+      render: () =>
+        `<button type="button" data-action="${action}" class="scan-action">${label}</button><span class="scan-status"></span>`,
+    };
+  }
+
+  async function performAction(row, action) {
+    return fetch(`${config.endpoint}/${encodeURIComponent(row.comPort)}/${action}`, { method: "POST" }).then((res) =>
+      res.json().then((json) => ({ ok: res.ok, json })),
+    );
+  }
+
+  async function refresh() {
+    statusEl.textContent = "Loading...";
+    const res = await fetch(config.endpoint);
+    const rows = await res.json();
+    if (!res.ok) {
+      statusEl.textContent = `ERROR: ${rows.error ?? res.status}`;
+      return;
+    }
+    statusEl.textContent = "";
+    const active = rows.filter((row) => !row.ignored);
+    const ignored = rows.filter((row) => row.ignored);
+    ignoredDetails.hidden = ignored.length === 0;
+
+    const onAction = (action) => async (row, clickedAction, actionEl) => {
+      if (clickedAction !== action) return;
+      const rowStatusEl = actionEl.parentElement.querySelector(".scan-status");
+      actionEl.disabled = true;
+      try {
+        const { ok, json } = await performAction(row, action);
+        if (!ok) {
+          if (rowStatusEl) rowStatusEl.textContent = `ERROR: ${json.error ?? "request failed"}`;
+          actionEl.disabled = false;
+          return;
+        }
+        await refresh();
+      } catch (error) {
+        if (rowStatusEl) rowStatusEl.textContent = `ERROR: ${error.message}`;
+        actionEl.disabled = false;
+      }
+    };
+
+    await createGrid(activeEl, active, { columns: columns && [...columns, actionColumn("ignore", "Ignore")], onAction: onAction("ignore") });
+    await createGrid(ignoredEl, ignored, {
+      columns: columns && [...columns, actionColumn("unignore", "Unignore")],
+      onAction: onAction("unignore"),
+    });
+  }
+
+  await refresh();
+}
+
 // One live EventSource per page load (not per grid -- a page only
 // realistically needs one), closed before the next page's content
 // replaces this one. `config.live` on a ```datatable block names the SSE
@@ -370,6 +465,10 @@ async function mountDataTables(contentEl) {
     const config = JSON.parse(el.dataset.config);
     if (config.discover) {
       mountDiscoverGrid(el, config);
+      continue;
+    }
+    if (config.serialPorts) {
+      await mountSerialPortsGrid(el, config);
       continue;
     }
     const rows = await fetch(config.endpoint).then((res) => res.json());

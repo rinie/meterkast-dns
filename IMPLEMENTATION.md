@@ -1812,6 +1812,69 @@ than assumed: a temporary `window.fetch` monkey-patch confirmed
 value before the real end-to-end curl check above. `node --test
 test/run-all.js`: 245 pass, 1 pre-existing skip, 0 failing.
 
+**Serial Ports screen -- local COM-port visibility and blacklist,
+genuinely separate from everything else in this project.** Grew out of a
+real conversation about managing several physical `meterkast-proxy` ESP32
+boards, most of which ended up out of scope for this repo (a Google-AI-
+suggested tool called ESPConnect turned out to be Web-Serial/USB-only, not
+useful for boards already deployed on WiFi; invoking VS Code's own Serial
+Monitor extension as a standalone CLI turned out not to be possible at
+all -- it only runs inside VS Code's own Electron extension host, and its
+`serialport` native binding is prebuilt specifically for that host's own
+Node ABI, likely incompatible with a plain Node install even if extracted).
+What stayed in scope, entirely on the local-COM-port side: `reg query`
+and `wmic`, both confirmed for real on this machine before either was
+committed to. `reg query "HKLM\HARDWARE\DEVICEMAP\SERIALCOMM"` measured at
+52ms. `wmic path Win32_PnPEntity where "Caption like '%(COM%'" get
+Caption,DeviceID` was tried in three output formats before landing on
+`/format:csv` -- the default table format and `/format:list` both turned
+out to emit UTF-16LE, confirmed by dumping the raw bytes with `xxd` (every
+character preceded by a null byte) rather than guessed at from the garbled
+"spaced out" text a UTF-8 terminal shows for that encoding; `/format:csv`
+emits clean single-byte ASCII/UTF-8, confirmed the same way.
+
+Two real design changes came from a Plan-mode review pass before writing
+any code (see the review's own findings, folded into the final design
+rather than treated as footnotes): (1) `device-playlist.toml` was
+originally going to gain a `serialIgnore` array the same way `bleIgnore`
+already exists there, until the review surfaced that README.md already
+documents a real, accepted cost of any programmatic write to that file --
+comments stripped, the whole file reformatted -- tolerable for the rare
+"Add to playlist" click, not for an Ignore/Unignore toggle expected to be
+clicked far more casually. Moved to its own disposable, gitignored
+`serial-ignore.toml` instead, with an internal write-queue (`serial-ignore.js`)
+serializing concurrent add/remove calls -- a real risk a toggle UI has
+that a type-a-name-then-Save-once flow doesn't, proven by a dedicated test
+that fires three concurrent adds and confirms none of them get lost. (2)
+The ignore/unignore routes ended up path-based
+(`/serial-ports/:comPort/ignore`) rather than a flat `/serial-ports/ignore`
++ `{comPort}` body, specifically because the user separately said they
+might later want to open a port for real (read a connected board's sketch
+info, eventually launch an external flash script) -- a flat endpoint would
+collide with a future `/serial-ports/:comPort/info` matching the literal
+string `"ignore"` as its own comPort. Not built in this phase, but the
+route shape leaves room for it.
+
+Live-verified end to end against this machine's own real hardware: `GET
+/serial-ports` correctly returned COM3 (`Intel(R) Active Management
+Technology - SOL`, the real annoyance that started this conversation),
+COM5, and COM6 (`Standard Serial over Bluetooth link`), all three with
+correct friendly names. Clicking Ignore on COM3 in the real browser UI
+moved it out of the primary grid and into a collapsed "Ignored ports"
+section; a full page navigation (not just client-side state) confirmed
+the ignore survived, proving the write path rather than just in-memory
+UI state; clicking Unignore brought it back, confirmed against the real
+`serial-ignore.toml` on disk (`serialIgnore = []` after, matching the
+click). One real testing wrinkle worth recording honestly: an early
+verification pass using coordinate-based clicks plus a hand-timed `curl`
+check appeared to show Unignore silently failing -- re-tested with
+explicit `await`s around each fetch+re-render cycle and a direct
+`fetch('/serial-ports')` check from inside the page itself, which showed
+the feature actually worked correctly the whole time; the apparent
+failure was the verification method racing ahead of the UI's own async
+refresh, not a bug in the shipped code. `node --test test/run-all.js`:
+270 pass, 1 pre-existing skip, 0 failing.
+
 ## Testing
 
 `node:test` (built into Node, no test framework dependency), run via

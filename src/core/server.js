@@ -17,6 +17,8 @@ import { listRecords, getRecord, upsertRecord, subscribe } from "./registry.js";
 import { listLogs, subscribeLogs } from "./log.js";
 import { flattenDisplayFields, resolveFieldDefs, partitionDisplayLines } from "./display-fields.js";
 import { addPlaylistEntry } from "./playlist.js";
+import { readSerialIgnore, addSerialIgnoreEntry, removeSerialIgnoreEntry } from "./serial-ignore.js";
+import { listWindowsSerialPorts, listWindowsSerialFriendlyNames, mergeSerialPorts, markSerialPortIgnoreStatus } from "../adapters/serial-windows-adapter.js";
 
 // `display` adds a few curated, formatted lines (display-fields/,
 // keyed by transport, or by transport+deviceType for a hub like Dirigera
@@ -263,6 +265,49 @@ export function handleAddToPlaylist(registry, playlistPath, req, res) {
   });
 }
 
+// GET /serial-ports -- this Windows machine's own local COM ports,
+// friendly-named where possible (see serial-windows-adapter.js), each
+// flagged `ignored` against serial-ignore.toml. Deliberately isolated
+// from the device-playlist/registry model above -- a COM port is never a
+// smart-home device this daemon polls, so this doesn't go through
+// `discover`/`playlistPath` at all. Read fresh on every request, not a
+// startup snapshot the way `bleIgnore` is, so an Ignore/Unignore click
+// takes effect immediately with no daemon restart. Windows-only, like
+// every other Windows-native discovery source in this project -- a clear
+// 502 on any other OS (same error shape `handleDiscover` already uses),
+// not a silent empty result.
+export async function handleListSerialPorts(serialIgnorePath, req, res) {
+  try {
+    const [regEntries, wmicEntries, ignoreList] = await Promise.all([
+      listWindowsSerialPorts(),
+      listWindowsSerialFriendlyNames(),
+      readSerialIgnore(serialIgnorePath),
+    ]);
+    const merged = mergeSerialPorts(regEntries, wmicEntries);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(markSerialPortIgnoreStatus(merged, ignoreList)));
+  } catch (error) {
+    res.writeHead(502, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: error.message }));
+  }
+}
+
+// POST /serial-ports/:comPort/ignore and .../unignore -- comPort lives in
+// the URL, not a request body (there's nothing else to send), which also
+// leaves room for a future /serial-ports/:comPort/info or /flash (reading
+// a connected board's real sketch info, launching an external flash
+// script) without any route collision against a flat `/serial-ports/ignore`
+// -- not building those routes now, just not painting this one into a
+// corner. Responds with the updated ignore list, but the client refetches
+// GET /serial-ports anyway rather than trusting a hand-patched response
+// (see public/screens.js's mountSerialPortsGrid).
+export async function handleSerialPortIgnoreAction(serialIgnorePath, comPort, action, req, res) {
+  const updated =
+    action === "ignore" ? await addSerialIgnoreEntry(serialIgnorePath, comPort) : await removeSerialIgnoreEntry(serialIgnorePath, comPort);
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify({ ok: true, serialIgnore: updated }));
+}
+
 const PUBLIC_DIR = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "public"));
 
 export async function serveStaticPage(filename, req, res) {
@@ -303,7 +348,11 @@ export async function serveStaticFile(relativePath, req, res) {
   }
 }
 
-export function createServer(registry, displayFields = {}, { playlistPath, discover = {}, dnsDefaultCidr, dnsDefaultCidrSource } = {}) {
+export function createServer(
+  registry,
+  displayFields = {},
+  { playlistPath, discover = {}, dnsDefaultCidr, dnsDefaultCidrSource, serialIgnorePath } = {},
+) {
   return createHttpServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
 
@@ -355,6 +404,21 @@ export function createServer(registry, displayFields = {}, { playlistPath, disco
 
     if (req.method === "POST" && url.pathname === "/playlist/devices") {
       return handleAddToPlaylist(registry, playlistPath, req, res);
+    }
+
+    if (req.method === "GET" && url.pathname === "/serial-ports") {
+      return handleListSerialPorts(serialIgnorePath, req, res);
+    }
+
+    const serialPortActionMatch = url.pathname.match(/^\/serial-ports\/([^/]+)\/(ignore|unignore)$/);
+    if (req.method === "POST" && serialPortActionMatch) {
+      return handleSerialPortIgnoreAction(
+        serialIgnorePath,
+        decodeURIComponent(serialPortActionMatch[1]),
+        serialPortActionMatch[2],
+        req,
+        res,
+      );
     }
 
     // /screens and /screens/:slug both serve the same shell page --

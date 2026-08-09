@@ -27,6 +27,14 @@ const playlistPath =
   process.env.METERKAST_PLAYLIST ?? new URL("../device-playlist.toml", import.meta.url);
 const displayFieldsDir =
   process.env.METERKAST_DISPLAY_FIELDS_DIR ?? new URL("../display-fields/", import.meta.url);
+// A small, disposable, gitignored blacklist for the Serial Ports screen
+// (src/adapters/serial-windows-adapter.js) -- deliberately its own file,
+// not a device-playlist.toml top-level array like bleIgnore, since that
+// file's hand-annotated content would get stripped/reformatted by a
+// programmatic write (see README.md), and this ignore list is expected to
+// be toggled far more casually than the rare "Add to playlist" click.
+const serialIgnorePath =
+  process.env.METERKAST_SERIAL_IGNORE ?? new URL("../serial-ignore.toml", import.meta.url);
 
 const registry = createRegistry();
 const displayFields = await loadDisplayFields(displayFieldsDir);
@@ -215,7 +223,7 @@ const discover = {
   },
 };
 
-const server = createServer(registry, displayFields, { playlistPath, discover, dnsDefaultCidr, dnsDefaultCidrSource });
+const server = createServer(registry, displayFields, { playlistPath, discover, dnsDefaultCidr, dnsDefaultCidrSource, serialIgnorePath });
 const port = Number(process.env.PORT ?? 8420);
 server.listen(port, () => {
   log("info", `meterkast-dns listening on http://localhost:${port}`);
