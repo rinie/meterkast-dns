@@ -1,11 +1,24 @@
 # meterkast-dns
 
-A design proposal for a local, external, Use-Pull resolver for smart-home device
-identity — the missing piece that lets Bluetooth, Zigbee, USB, and MQTT devices
-be named the way DNS lets hosts be named, instead of being addressed by a
-hardcoded Gutenberg identifier that breaks the moment the physical thing moves.
+A local, external, Use-Pull resolver for smart-home device identity — the
+missing piece that lets Bluetooth, Zigbee, USB, and MQTT devices be named
+the way DNS lets hosts be named, instead of being addressed by a hardcoded
+Gutenberg identifier that breaks the moment the physical thing moves.
 
-This repo is a design document, not (yet) a running implementation.
+This is a real, running daemon — every adapter documented below has been
+built, tested, and live-verified against real hardware or a real API, not
+just designed on paper (see IMPLEMENTATION.md for the verification record
+behind each one).
+
+![A Dutch "meterkast" -- electric meter, gas connection, and circuit breakers
+all in one cabinet at the actual public/private boundary, with the real front
+door relegated to "normal placement" a few feet further along the
+wall.](docs/images/technical-front-door.png)
+
+*The real object this project is named after: a Dutch home's actual
+public/private boundary runs through a dedicated utility cabinet, not the
+front door — the physical world already drew this line, just not where a
+network protocol usually expects to find it.*
 
 ---
 
