@@ -7,6 +7,16 @@ hardcoded Gutenberg identifier that breaks the moment the physical thing moves.
 
 This repo is a design document, not (yet) a running implementation.
 
+![A Dutch "meterkast" -- electric meter, gas connection, and circuit breakers
+all in one cabinet at the actual public/private boundary, with the real front
+door relegated to "normal placement" a few feet further along the
+wall.](docs/images/technical-front-door.png)
+
+*The real object this project is named after: a Dutch home's actual
+public/private boundary runs through a dedicated utility cabinet, not the
+front door — the physical world already drew this line, just not where a
+network protocol usually expects to find it.*
+
 ---
 
 ## 1. Which protocols actually have a resolver
