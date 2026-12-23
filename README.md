@@ -334,6 +334,37 @@ the box, with per-device entries only for the exceptions — the same
 "resolver supplies the default, Use only overrides" shape as an npm semver
 range.)
 
+**The newKaku half of this runs** (`src/adapters/rf433-adapter.js`,
+`transport: "rf433"`), along with old KAKU and EV1527 (Sonoff). A
+[pulsetape](https://github.com/rinie/pulsetape) board receives and decodes
+the signals; the daemon polls its `GET /scan/rf` once a second. RC5/IR has no
+adapter yet: a `[remotes.*]` entry without `units` is accepted and does
+nothing. Set the board in `.env` (comma-separated for more than one):
+
+```sh
+echo 'METERKAST_RF_HOSTS=pulsetape.local' >> .env
+```
+
+The `[remotes.*]` form above writes the transmitter's address once.
+`/screens/discover` lists the buttons heard recently and claims one at a time,
+as a flat entry:
+
+```toml
+hallway-lamp.transport = "rf433"
+hallway-lamp.address   = "kaku:C:2"           # protocol:id:unit
+all-off.transport      = "rf433"
+all-off.address        = "newkaku:0139FA2:all"
+sonoff-button.transport = "rf433"
+sonoff-button.address   = "ev1527:0A1B2:1"    # EV1527: button code, no units
+```
+
+- A remote only sends, so `meta` is the **last command heard**, not the state of
+  the lamp: `command`, `on`, `level` (dim), `heardAt`.
+- A newKaku group command counts for every unit of that transmitter.
+- Each press is also a `change` event on `GET /events`. After a daemon restart
+  the presses the board still remembers (up to 32) are replayed, so anything
+  that acts on a press should check `heardAt`.
+
 ### Extending to BLE GATT characteristics (thermometers, scales)
 
 The same address-once, nested-underneath pattern applies to BLE devices

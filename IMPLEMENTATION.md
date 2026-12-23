@@ -1875,6 +1875,19 @@ failure was the verification method racing ahead of the UI's own async
 refresh, not a bug in the shipped code. `node --test test/run-all.js`:
 270 pass, 1 pre-existing skip, 0 failing.
 
+### 433 MHz remotes via a pulsetape board
+
+`rf433-adapter.js` was checked on 2026-12-23 against a real board and real
+remotes: Discover listed old and new KAKU buttons, one was claimed from the
+screen, and both it and a `[remotes.*]` entry survived a daemon restart. Presses
+showed up under their name, and a board restart was logged once and recovered
+from. EV1527 and group commands are covered by tests only on this side.
+
+The board has its own setting, not `METERKAST_PROXY_HOSTS`, because it serves
+`/scan/rf` and none of the proxy's endpoints. It numbers its presses per boot;
+the adapter starts from zero again when the `boot` id changes. The first
+`.local` lookup took about 3 seconds on Windows, later ones none.
+
 ## Testing
 
 `node:test` (built into Node, no test framework dependency), run via

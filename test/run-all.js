@@ -27,6 +27,7 @@ import "./decode-bthome.test.js";
 import "./decode-mibeacon.test.js";
 import "./decode-atc-pvvx.test.js";
 import "./ble-gatt-proxy-adapter.test.js";
+import "./rf433-adapter.test.js";
 import "./ble-ignore.test.js";
 import "./identity-resolver.test.js";
 import "./serial-ignore.test.js";

@@ -118,3 +118,18 @@ export function flattenDeviceReadings(devicesSection = {}) {
   }
   return flat;
 }
+
+// Turns `[remotes.name]` + `[remotes.name.units]` into flat rf433 records,
+// one per named unit, so a transmitter's id is written once (README.md
+// "Extending to 433MHz/IR remotes"). The unit's own `name` becomes the
+// record name, or `${remoteName}-${unit}` without one. A remote without `units` (the README's RC5 example) has no
+// adapter yet and yields nothing.
+export function flattenRemotes(remotesSection = {}) {
+  const flat = {};
+  for (const [remoteName, { protocol, address, units = {} }] of Object.entries(remotesSection)) {
+    for (const [unit, { name = `${remoteName}-${unit}`, ...unitFields }] of Object.entries(units)) {
+      flat[name] = { transport: "rf433", address: `${protocol}:${address}:${unit}`, ...unitFields };
+    }
+  }
+  return flat;
+}
