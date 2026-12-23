@@ -1888,6 +1888,11 @@ The board has its own setting, not `METERKAST_PROXY_HOSTS`, because it serves
 the adapter starts from zero again when the `boot` id changes. The first
 `.local` lookup took about 3 seconds on Windows, later ones none.
 
+After the board restarted, Node's normal lookup of `pulsetape.local` failed 8
+out of 8 times on Windows (`ENOTFOUND`) while an IPv4-only lookup worked 16 out
+of 16, so the daemon never found the board again. `resolveLocalUrl` therefore
+asks for IPv4 only.
+
 ## Testing
 
 `node:test` (built into Node, no test framework dependency), run via
