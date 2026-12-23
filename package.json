@@ -13,7 +13,8 @@
   },
   "scripts": {
     "test": "node test/run-all.js",
-    "start": "node --env-file-if-exists=.env bin/meterkastd.js"
+    "start": "node --env-file-if-exists=.env bin/meterkastd.js",
+    "autostart": "node bin/meterkast-autostart.js"
   },
   "dependencies": {
     "@matter/main": "^0.17.6",

@@ -11,6 +11,9 @@ backups/
 # other machine, so never shared/committed.
 serial-ignore.toml
 
+# Output of the daemon when the autostart task runs it.
+meterkastd.log
+
 # matter.js's own fabric/session/crypto storage -- real credential-grade
 # state, not just config, unlike everything else above. Defaults to
 # %APPDATA%/.matter (or ~/.matter) outside the repo entirely; this

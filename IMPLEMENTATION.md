@@ -1919,6 +1919,19 @@ curl http://localhost:8420/resolved                     # dns/mdns entries only,
 curl -N http://localhost:8420/events                    # streams SSE change events
 ```
 
+To start the daemon at every Windows sign-in, without a window and without
+admin rights:
+
+```sh
+npm run autostart -- install    # also starts it now; stop a manual npm start first
+npm run autostart -- restart    # after a playlist edit
+npm run autostart -- status     # or stop, remove
+```
+
+A daemon that exits is started again after a minute. Its output goes to
+`meterkastd.log`, and the task runs the code in this folder, whichever branch is
+checked out.
+
 Open `http://localhost:8420/` for the device table (live via SSE) and a
 link to the scan page. BLE/USB itself works in Chrome or Edge (not Firefox
 or Safari) — no compiler, no `node-gyp`, no prerequisites of any kind
