@@ -55,6 +55,11 @@ export function flattenDisplayFields(fieldDefs, meta) {
       lines.push({ label, display: formatBoolean(rawValue) });
       continue;
     }
+    // Codes and steps, not measurements: "1", not "1.0".
+    if (format === "text") {
+      lines.push({ label, display: String(rawValue) });
+      continue;
+    }
     const unit = unitPath ? getPath(meta, unitPath) : literalUnit;
     const display = unit ? `${formatNumber(rawValue)} ${unit}` : formatNumber(rawValue);
     lines.push({ label, display });

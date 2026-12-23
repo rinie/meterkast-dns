@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createRegistry, upsertRecord, recordsAsObject } from "../src/core/registry.js";
-import { readPlaylist, flattenDeviceReadings } from "../src/core/playlist.js";
+import { readPlaylist, flattenDeviceReadings, flattenRemotes } from "../src/core/playlist.js";
 import { loadDisplayFields } from "../src/core/display-fields.js";
 import { createServer } from "../src/core/server.js";
 import { runPollingAdapter } from "../src/core/run-polling-adapter.js";
@@ -13,6 +13,7 @@ import dnsAdapter, { scanSubnet, unclaimedDnsCandidates, detectLocalCidr } from 
 import { parseProxyHosts, discoverBleViaProxies, unclaimedProxyBleDevices } from "../src/adapters/proxy-adapter.js";
 import matterAdapter from "../src/adapters/matter-adapter.js";
 import bleGattProxyAdapter from "../src/adapters/ble-gatt-proxy-adapter.js";
+import rf433Adapter, { discoverRf, unclaimedRfButtons } from "../src/adapters/rf433-adapter.js";
 import { buildAliasIndex } from "../src/core/identity-resolver.js";
 import { listWindowsUsbDevices, unclaimedWindowsUsbDevices } from "../src/adapters/usb-windows-adapter.js";
 import {
@@ -57,11 +58,14 @@ const playlist = await readPlaylist(playlistPath).catch((error) => {
 // flatEntries. Lives entirely in the playlist by design (see
 // ble-ignore.js) -- the ESP32 proxy keeps reporting these devices, they
 // just never surface as "unclaimed" candidates here.
-const { devices, bleIgnore = [], ...flatEntries } = playlist;
+const { devices, remotes, bleIgnore = [], ...flatEntries } = playlist;
 for (const [name, record] of Object.entries(flatEntries)) {
   upsertRecord(registry, name, record);
 }
 for (const [name, record] of Object.entries(flattenDeviceReadings(devices))) {
+  upsertRecord(registry, name, record);
+}
+for (const [name, record] of Object.entries(flattenRemotes(remotes))) {
   upsertRecord(registry, name, record);
 }
 
@@ -85,6 +89,10 @@ if (proxyUrls.length > 0) {
   log("info", `mDNS proxy resolution enabled via ${proxyUrls[0]} (this machine's own local mDNS is firewall-blocked -- see IMPLEMENTATION.md)`);
 }
 
+// pulsetape boards (433 MHz). Their own setting, not METERKAST_PROXY_HOSTS:
+// they serve /scan/rf only, so BLE/mDNS discovery would get a 404 from them.
+const rfBoardUrls = parseProxyHosts(process.env.METERKAST_RF_HOSTS);
+
 const pollingAdapters = [
   ["dirigera", "Dirigera", dirigeraAdapter, {}],
   ["ecowitt", "Ecowitt", ecowittAdapter, {}],
@@ -93,6 +101,7 @@ const pollingAdapters = [
   ["dns", "DNS", dnsAdapter, {}],
   ["matter", "Matter", matterAdapter, {}],
   ["ble-gatt", "BLE GATT", bleGattProxyAdapter, { aliasIndex }],
+  ["rf433", "RF 433", rf433Adapter, { boardUrls: rfBoardUrls }],
 ];
 for (const [transport, label, adapterFn, options] of pollingAdapters) {
   runPollingAdapter(registry, transport, adapterFn, options).catch((error) => {
@@ -220,6 +229,12 @@ const discover = {
     const minRssi = query.get("minRssi");
     const rawByProxy = await discoverBleViaProxies(proxyUrls, minRssi === null ? undefined : Number(minRssi));
     return unclaimedProxyBleDevices(rawByProxy, recordsAsObject(registry), bleIgnore);
+  },
+  rf433: async () => {
+    if (rfBoardUrls.length === 0) {
+      throw new Error("433 MHz discovery needs METERKAST_RF_HOSTS set in .env, e.g. pulsetape.local (see README.md)");
+    }
+    return unclaimedRfButtons(await discoverRf(rfBoardUrls), recordsAsObject(registry));
   },
 };
 

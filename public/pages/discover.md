@@ -117,3 +117,15 @@ version of the raw `rssi` shown next to it.
 ```datatable
 {"discover": true, "endpoint": "/discover/bluetooth-proxy", "buttonLabel": "Scan Bluetooth (via proxy)", "minRssiInput": true, "columns": ["suggestedName", "address", "meta.rssi", "meta.proximity"], "header": {"meta.rssi": "RSSI", "meta.proximity": "Proximity"}}
 ```
+
+## 433 MHz remotes (KlikAanKlikUit, Sonoff)
+
+Press a button on the remote first, then scan: this lists the buttons a
+[pulsetape](https://github.com/rinie/pulsetape) board heard recently (it
+remembers the last 32 presses), latest first. The address is protocol, id and
+unit, so on and off of one unit are one entry. Needs `METERKAST_RF_HOSTS` in
+`.env`, e.g. `pulsetape.local`.
+
+```datatable
+{"discover": true, "endpoint": "/discover/rf433", "buttonLabel": "Scan 433 MHz Remotes", "columns": ["suggestedName", "address", "meta.command", "meta.secondsAgo"], "header": {"meta.command": "Last command", "meta.secondsAgo": "Seconds ago"}}
+```

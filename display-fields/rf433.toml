@@ -1,0 +1,22 @@
+# Curated flat display fields for transport: "rf433" (433 MHz remotes via a
+# pulsetape board). The last command heard, not the state of the lamp: a
+# remote only sends. EV1527 buttons have a code instead of on/off.
+[[fields]]
+label     = "Last Command"
+valuePath = "on"
+format    = "boolean"
+
+[[fields]]
+label     = "Dim Level (0-15)"
+valuePath = "level"
+format    = "text"
+
+[[fields]]
+label     = "Button Code"
+valuePath = "data"
+format    = "text"
+
+[[fields]]
+label     = "Last Heard"
+valuePath = "heardAt"
+format    = "text"
