@@ -6,6 +6,7 @@
 // A record is one button pair of one transmitter: "newkaku:0139FA2:3" is
 // protocol, id, unit. A remote only sends, so meta is the last command
 // heard, not the state of whatever it switches.
+import { lookup as dnsLookup } from "node:dns/promises";
 import { log } from "../core/log.js";
 import { slugify } from "../core/naming.js";
 
@@ -50,8 +51,23 @@ function toMeta(event, sourceProxy, now) {
   };
 }
 
+// The board has no IPv6 address, and Windows can then fail a combined
+// IPv4+IPv6 lookup of its .local name (ENOTFOUND, every time, while an
+// IPv4-only lookup of the same name works). fetch() always asks for both,
+// so .local names are looked up here first.
+export async function resolveLocalUrl(baseUrl, lookup = dnsLookup) {
+  const url = new URL(baseUrl);
+  if (!url.hostname.endsWith(".local")) return baseUrl;
+  try {
+    url.hostname = (await lookup(url.hostname, { family: 4 })).address;
+  } catch {
+    return baseUrl; // leave it to fetch, which may still know better
+  }
+  return url.origin;
+}
+
 async function fetchRf(baseUrl, since) {
-  const res = await fetch(`${baseUrl}/scan/rf?since=${since}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const res = await fetch(`${await resolveLocalUrl(baseUrl)}/scan/rf?since=${since}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }

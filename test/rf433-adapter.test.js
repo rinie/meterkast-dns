@@ -6,6 +6,7 @@ import rf433Adapter, {
   rfAddress,
   eventMatches,
   pollRfBoard,
+  resolveLocalUrl,
   discoverRf,
   unclaimedRfButtons,
 } from "../src/adapters/rf433-adapter.js";
@@ -160,4 +161,24 @@ test("rf433 display fields show codes and dim levels as whole numbers", async ()
     { label: "Dim Level (0-15)", display: "10" },
   ]);
   assert.deepEqual(flattenDisplayFields(rf433, { data: 1 }), [{ label: "Button Code", display: "1" }]);
+});
+
+test("resolveLocalUrl looks up .local names over IPv4 only", async () => {
+  const asked = [];
+  const lookup = async (host, options) => {
+    asked.push([host, options]);
+    return { address: "192.0.2.7", family: 4 };
+  };
+  assert.equal(await resolveLocalUrl("http://pulsetape.local:80", lookup), "http://192.0.2.7");
+  assert.equal(await resolveLocalUrl("http://pulsetape.local:8080", lookup), "http://192.0.2.7:8080");
+  assert.deepEqual(asked[0], ["pulsetape.local", { family: 4 }]);
+
+  asked.length = 0;
+  assert.equal(await resolveLocalUrl("http://192.0.2.9:80", lookup), "http://192.0.2.9:80");
+  assert.equal(asked.length, 0);
+
+  const failing = async () => {
+    throw new Error("ENOTFOUND");
+  };
+  assert.equal(await resolveLocalUrl("http://pulsetape.local:80", failing), "http://pulsetape.local:80");
 });
