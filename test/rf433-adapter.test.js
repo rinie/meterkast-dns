@@ -180,5 +180,21 @@ test("resolveLocalUrl looks up .local names over IPv4 only", async () => {
   const failing = async () => {
     throw new Error("ENOTFOUND");
   };
-  assert.equal(await resolveLocalUrl("http://pulsetape.local:80", failing), "http://pulsetape.local:80");
+  assert.equal(await resolveLocalUrl("http://never-seen.local:80", failing), "http://never-seen.local:80");
+});
+
+test("resolveLocalUrl uses the last known address while a lookup fails", async () => {
+  let address = "192.0.2.10";
+  const lookup = async () => {
+    if (!address) throw new Error("ENOTFOUND");
+    return { address, family: 4 };
+  };
+  assert.equal(await resolveLocalUrl("http://moving.local:8080", lookup), "http://192.0.2.10:8080");
+  address = null;
+  assert.equal(await resolveLocalUrl("http://moving.local:8080", lookup), "http://192.0.2.10:8080");
+  assert.equal(await resolveLocalUrl("http://other.local:8080", lookup), "http://other.local:8080");
+  address = "192.0.2.11"; // new address from the router
+  assert.equal(await resolveLocalUrl("http://moving.local:8080", lookup), "http://192.0.2.11:8080");
+  address = null;
+  assert.equal(await resolveLocalUrl("http://moving.local:8080", lookup), "http://192.0.2.11:8080");
 });
