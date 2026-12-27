@@ -55,14 +55,22 @@ function toMeta(event, sourceProxy, now) {
 // IPv4+IPv6 lookup of its .local name (ENOTFOUND, every time, while an
 // IPv4-only lookup of the same name works). fetch() always asks for both,
 // so .local names are looked up here first.
+//
+// That lookup also fails now and then, for up to half a minute at a time.
+// The board has not moved then, so its last known address is used: fetch()'s
+// own lookup can take longer than FETCH_TIMEOUT_MS.
+const lastAddresses = new Map(); // .local name -> IPv4 address
+
 export async function resolveLocalUrl(baseUrl, lookup = dnsLookup) {
   const url = new URL(baseUrl);
   if (!url.hostname.endsWith(".local")) return baseUrl;
+  const name = url.hostname;
   try {
-    url.hostname = (await lookup(url.hostname, { family: 4 })).address;
+    lastAddresses.set(name, (await lookup(name, { family: 4 })).address);
   } catch {
-    return baseUrl; // leave it to fetch, which may still know better
+    if (!lastAddresses.has(name)) return baseUrl; // leave it to fetch, which may still know better
   }
+  url.hostname = lastAddresses.get(name);
   return url.origin;
 }
 
